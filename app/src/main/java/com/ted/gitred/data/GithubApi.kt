@@ -62,6 +62,16 @@ class GithubApi {
 
     fun getMe(): JSONObject = JSONObject(raw("https://api.github.com/user", "application/vnd.github+json"))
 
+    /** 某个作者最近 push 的仓库，用于「关注」频道和详情页的「TA 的其他项目」。 */
+    fun userRepos(login: String, perPage: Int = 6): List<Repo> {
+        val url = "https://api.github.com/users/$login/repos?sort=pushed&direction=desc&per_page=$perPage"
+        val arr = JSONArray(raw(url, "application/vnd.github+json"))
+        val out = ArrayList<Repo>(arr.length())
+        for (i in 0 until arr.length()) out.add(repoFromJson(arr.getJSONObject(i)))
+        return out
+    }
+
+
     fun rateLimit(): Int = try {
         val body = raw("https://api.github.com/rate_limit", "application/vnd.github+json")
         JSONObject(body).optJSONObject("rate")?.optInt("remaining") ?: -1

@@ -1,24 +1,49 @@
 # GitRed
 
-**把 GitHub 刷成小红书。** 一个用 Jetpack Compose 原生写的 Android 客户端：仓库 = 笔记，Star = 点赞，README = 正文。
+**把 GitHub 刷成小红书。** 用 Jetpack Compose 原生写的 Android 客户端：仓库 = 笔记，Star = 点赞，README = 正文。
 
-> 每次打开 GitHub 都像在逛文档，于是我给它套了一层信息流：双列瀑布流、封面大图、作者头像、双击收藏。数据全部走 GitHub 公开 REST API，没有任何自建后端。
+> 每次打开 GitHub 都像在逛文档，于是给它套了一层信息流：双列瀑布流、封面大图、作者头像、双击爱心收藏、关注作者看动态。数据全部走 GitHub 公开 REST API，没有任何自建后端。
 
-## 长什么样
-
-| 首页瀑布流 | 笔记详情 | 我的 |
+| 瀑布流 | 笔记详情 | 我的 |
 | --- | --- | --- |
-| 双列错落卡片，封面用 GitHub 官方 OpenGraph 图 | 大图 + 简介 + Star/Fork/Issue + README 正文 | 本地收藏、Token 额度、深色模式 |
+| 5 个频道 + 语言筛选 + 双击爱心 | README 图集、作者其他项目、话题可点、本机笔记 | 收藏/关注/笔记计数、兴趣画像、Token、深色模式 |
 
-## 功能
+## v1.1.0 新增
 
-- **瀑布流信息流**：`LazyVerticalStaggeredGrid` 双列错落，卡片高度由仓库名哈希决定，滑起来有节奏。
-- **笔记封面**：直接取 `https://opengraph.githubassets.com/1/{owner}/{repo}`，每个仓库自带一张官方社交卡片，加载失败时退回渐变色 + 首字母占位。
-- **四个频道**：推荐（高星且近期活跃）、趋势（近 5 个月冒头）、新星（近 1 个月的新仓库）、收藏（本地）。
-- **详情页**：封面大图、语言标签（带官方语言色）、Star / Fork / Issue 数据、话题标签、README（Markdown 清洗成正文，可长按选择）。
-- **双击收藏**：双击任意卡片即收藏，红色爱心角标，纯本地存储，不需要登录。
-- **搜索**：按仓库名、作者、话题搜，等价于 GitHub 搜索语法的简化版。
-- **Token 可选**：不登录也能用（60 次/小时）；在「我的」里填一个带 `read:user` 的 Personal Access Token，额度升到 5000 次/小时，还能显示自己的头像和仓库数。
+- **关注频道**：详情页一键关注作者，回到首页「关注」就是 TA 们最近 push 的仓库合流，按更新时间倒序（最多 12 位作者 × 6 个仓库，过滤归档仓库）。
+- **README 图集**：详情页把 README 里前 6 张 `![](…)` / `<img src>` 抽出来做横滑轮播，没图就退回 OpenGraph 封面。
+- **兴趣画像**：本机记录你看过的话题和语言，推荐页用 `ln(stars) + 0.5 × 命中话题数` 重排——不联网、不上传、可在「我的」里一键清除。
+- **作者其他项目**：详情页底部横向展示同一作者的另外 3 个仓库，点了直接换笔记。
+- **话题可点**：`#compose` 之类的标签点一下就去搜索，形成「笔记 → 话题 → 更多笔记」的探索闭环。
+- **本机笔记**：给笔记写一句「为什么收藏它」，只存本机，加密不算、上传不会。
+- **语言筛选**：全部 / Kotlin / Python / TypeScript / JavaScript / Go / Rust / C++。
+- **搜索历史**：最近 6 条关键词一键复搜。
+- **系统分享**：把仓库分享成一段带链接的文本。
+- **阅读位置保持**：从详情页返回瀑布流不跳回顶部；只有换频道/换语言才回顶。
+- 频道从 4 个变 5 个：**关注 / 推荐 / 趋势 / 新星 / 收藏**。
+
+## 和「小Git书」们的区别
+
+GitHub 上已有同类玩具（[bigww41/xiaogit](https://github.com/bigww41/xiaogit) 的网页版 + 插件、[WangShen007/xiaogitbook](https://github.com/WangShen007/xiaogitbook) 的 WebView 外壳），这版参考了它们的产品结构，但实现路线不同：
+
+| | 小Git书（网页/WebView） | GitRed |
+| --- | --- | --- |
+| 形态 | 网页页面 / WebView 包壳 | **纯 Kotlin + Jetpack Compose 原生**，无 WebView |
+| 内容来源 | 24 个精选仓库快照 + 人工写的中文标题 | 全站实时检索（`stars` / `created` / `pushed` 组合查询），无人工挑选 |
+| 阅读体验 | 网页滚动 | 原生瀑布流、`LazyStaggeredGrid` 复用、阅读位置保持、系统分享 |
+| 个性化 | 兴趣画像 + 可选 AI 解读 | 本机兴趣画像重排推荐页；**不接任何第三方 AI**，不产生额外数据外传 |
+| 依赖 | 本地 Node 服务 / 部署站点 | 单 APK，装完即用，只依赖 GitHub 公开 API |
+
+取舍很清楚：不追求「精选编辑」，而是把 GitHub 搜索当成推荐引擎；不用 WebView，是为了瀑布流的手感和动效。
+
+## 功能全表
+
+- **瀑布流信息流**：双列错落，卡片高度由仓库名哈希决定，滑起来有节奏。
+- **封面**：直接取 `https://opengraph.githubassets.com/gitred-v1/{owner}/{repo}`，加载失败退回渐变色 + 首字母。
+- **详情页**：README 图集轮播 / 封面、语言标签（官方语言色）、Star/Fork/Issue、话题、README 正文清洗（可长按选择，超 600 字折叠）、License + 体积、去 GitHub Star。
+- **双击收藏**：双击任意卡片，白色爱心放大回落，收藏后红心常驻，纯本地。
+- **搜索**：仓库 / 作者 / 话题，带历史。
+- **Token 可选**：不登录 60 次/小时；填带 `read:user` 的 PAT 升到 5000 次/小时，并显示自己的头像和仓库数。
 - **深色 / 浅色主题**，默认深色。
 
 ## 技术栈
@@ -30,9 +55,9 @@
 | 图片 | Coil 2.7 |
 | 网络 | OkHttp 4.12 + `org.json` 手写解析 |
 | 架构 | 单 Activity + ViewModel + StateFlow，无第三方 DI |
-| 构建 | AGP 8.7.3 / Gradle 8.13 / JDK 17 / minSdk 24 / targetSdk 35 |
+| 构建 | AGP 8.7.3 / Gradle 8.13 / minSdk 24 / compileSdk 35 |
 
-整个 App 只有 11 个文件，没有 Room、没有 Hilt、没有 Navigation 库——页面切换就是三个状态位：
+12 个 Kotlin 文件，没有 Room、没有 Hilt、没有 Navigation——页面切换就是几个状态位：
 
 ```kotlin
 when {
@@ -43,43 +68,51 @@ when {
 }
 ```
 
+本地状态用 `SharedPreferences` + 内存 `StateFlow`（收藏、关注、笔记、兴趣画像、搜索历史各一个），改完立刻反映到 UI。
+
 ## 构建
 
 ```bash
 git clone https://github.com/PT123123/GitRed.git
 cd GitRed
-# 指向你的 Android SDK
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 ./gradlew :app:assembleDebug
 ```
 
-APK 产物：`app/build/outputs/apk/debug/app-debug.apk`
+Release 签名复用一个本地 keystore（`app/build.gradle.kts` 里读 `%USERPROFILE%\keystores\debug.keystore`，不存在就退回 debug 签名）。
 
 ## 目录
 
 ```
 app/src/main/java/com/ted/gitred/
-├── MainActivity.kt          # Graph 容器 / 主题 / 底部导航 / 页面切换
+├── MainActivity.kt          # Graph 容器 / 主题 / 底部导航 / 页面切换 / 瀑布流位置
 ├── data/
 │   ├── Repo.kt              # 仓库模型（= 一条笔记）+ OpenGraph 封面地址
-│   ├── GithubApi.kt         # 搜索、单仓库、README、当前用户、限流查询
-│   ├── Prefs.kt             # Token、主题、收藏集合
-│   └── FavStore.kt          # 收藏的全局 StateFlow
+│   ├── GithubApi.kt         # 搜索、单仓库、README、当前用户、作者仓库、限流
+│   ├── Prefs.kt             # Token、主题、收藏、关注、笔记、兴趣画像、搜索历史
+│   └── FavStore.kt          # FavStore / FollowStore / NoteStore / TopicStore
 └── ui/
-    ├── FeedScreen.kt        # 瀑布流 + 笔记卡片 + 封面组件
-    ├── DetailScreen.kt      # 笔记详情 + README 渲染
-    ├── SearchScreen.kt      # 搜索
-    ├── ProfileScreen.kt     # 我的 / Token / 主题
-    ├── FeedViewModel.kt     # 频道与分页
-    ├── Common.kt            # 数字格式化、语言配色、Markdown 清洗
+    ├── FeedScreen.kt        # 5 频道 + 语言筛选 + 瀑布流 + 笔记卡片（双击爱心）
+    ├── DetailScreen.kt      # README 图集、作者其他项目、话题、本机笔记
+    ├── SearchScreen.kt      # 搜索 + 历史
+    ├── ProfileScreen.kt     # 计数、兴趣画像、Token、主题
+    ├── FeedViewModel.kt     # 频道分派、分页、兴趣重排
+    ├── Common.kt            # 格式化、语言配色、Markdown 清洗/取图、系统分享
     └── theme/Theme.kt       # 小红书红 + 深色配色
 ```
+
+## 版本
+
+| 版本 | 内容 |
+| --- | --- |
+| v1.0.0 | 瀑布流、4 频道、详情、搜索、收藏、Token、深色 |
+| v1.1.0 | 关注频道、README 图集、兴趣画像、作者其他项目、话题跳转、本机笔记、语言筛选、搜索历史、系统分享、位置保持 |
 
 ## 说明
 
 - 面向 GitHub 公开 API，未做认证代理，限流就是限流，请自备 Token。
 - 封面与头像直接来自 GitHub 域名，离线时展示占位。
-- 这是个致敬性质的小玩具，和 GitHub、小红书官方都没有关系。
+- 致敬性质的小玩具，和 GitHub、小红书官方都没有关系。
 
 ## License
 

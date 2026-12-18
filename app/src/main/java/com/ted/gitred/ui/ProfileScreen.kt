@@ -2,6 +2,7 @@ package com.ted.gitred.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ted.gitred.Graph
 import com.ted.gitred.data.FavStore
+import com.ted.gitred.data.FollowStore
+import com.ted.gitred.data.NoteStore
+import com.ted.gitred.data.TopicStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -56,6 +60,9 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
     var showDialog by remember { mutableStateOf(false) }
     var rate by remember { mutableStateOf(-1) }
     val favorites by FavStore.favorites.collectAsStateWithLifecycle()
+    val following by FollowStore.following.collectAsStateWithLifecycle()
+    val notes by NoteStore.notes.collectAsStateWithLifecycle()
+    val topics by TopicStore.topics.collectAsStateWithLifecycle()
 
     LaunchedEffect(token) {
         loadError = null
@@ -65,8 +72,14 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
             return@LaunchedEffect
         }
         runCatching { withContext(Dispatchers.IO) { Graph.api.getMe() } }
-            .onSuccess { me = it; rate = withContext(Dispatchers.IO) { Graph.api.rateLimit() } }
-            .onFailure { loadError = it.message; me = null }
+            .onSuccess {
+                me = it
+                rate = withContext(Dispatchers.IO) { Graph.api.rateLimit() }
+            }
+            .onFailure {
+                loadError = it.message
+                me = null
+            }
     }
 
     Column(
@@ -105,8 +118,9 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = me?.let { "@${it.optString("login")} · 公开仓库 ${it.optInt("public_repos")} · 粉丝 ${formatCount(it.optInt("followers"))}" }
-                        ?: "游客模式：只看公开仓库，每小时 60 次额度",
+                    text = me?.let {
+                        "@${it.optString("login")} · 公开仓库 ${it.optInt("public_repos")} · 粉丝 ${formatCount(it.optInt("followers"))}"
+                    } ?: "游客模式：只看公开仓库，每小时 60 次额度",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -123,9 +137,55 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
         }
 
         Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("收藏笔记", favorites.size.toString(), Modifier.weight(1f))
-            MetricCard("今日额度", if (rate >= 0) "$rate" else "—", Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            MetricCard("收藏", favorites.size.toString(), Modifier.weight(1f))
+            MetricCard("关注", following.size.toString(), Modifier.weight(1f))
+            MetricCard("笔记", notes.size.toString(), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "今日剩余额度：${if (rate >= 0) "$rate 次" else "—"}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+
+        Spacer(Modifier.height(22.dp))
+        SectionTitle("兴趣画像")
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                if (topics.isEmpty()) {
+                    Text(
+                        text = "随便点开几篇笔记，这里就会攒出你的口味，推荐页会按它重排。全部在本机计算。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 18.sp
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        topics.entries.sortedByDescending { it.value }.take(10).forEach { (topic, count) ->
+                            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
+                                Text(
+                                    text = "#$topic · $count",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "清除画像",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable { TopicStore.clear() }
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(22.dp))
@@ -203,7 +263,7 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "瀑布流里的每张卡片都是一个真实仓库，封面是 GitHub 官方 OpenGraph 图，双击卡片就是收藏。数据全部来自 GitHub 公开 API，没有任何自建后端。",
+                    "瀑布流里的每张卡片都是一个真实仓库，封面是 GitHub 官方 OpenGraph 图，双击是收藏，长得好看的项目可以关注作者。数据全部来自 GitHub 公开 API，没有自建后端。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 18.sp
@@ -219,7 +279,7 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "版本 1.0.0 · Jetpack Compose 原生实现",
+                    "版本 1.1.0 · Jetpack Compose 原生实现",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

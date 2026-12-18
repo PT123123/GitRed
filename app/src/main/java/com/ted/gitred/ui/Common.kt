@@ -69,3 +69,33 @@ fun initialOf(text: String): String {
     val c = text.trim().firstOrNull() ?: '?'
     return c.uppercaseChar().toString()
 }
+
+/** 从 README 里挑出可以直接显示的图片，给详情页做图集。 */
+fun markdownImages(markdown: String, max: Int = 6): List<String> {
+    if (markdown.isBlank()) return emptyList()
+    val out = LinkedHashSet<String>()
+    Regex("!\\[[^\\]]*\\]\\(([^)\\s]+)").findAll(markdown).forEach { m ->
+        val url = m.groupValues[1].trim()
+        if (url.startsWith("http://") || url.startsWith("https://")) out.add(url)
+    }
+    Regex("<img[^>]+src=[\"']([^\"']+)[\"']").findAll(markdown).forEach { m ->
+        val url = m.groupValues[1].trim()
+        if (url.startsWith("http://") || url.startsWith("https://")) out.add(url)
+    }
+    return out.take(max)
+}
+
+/** 系统分享，而不是只在 App 里复制。 */
+fun shareText(context: Context, text: String, subject: String = "GitRed") {
+    try {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+        }
+        context.startActivity(
+            Intent.createChooser(send, "分享").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (_: Exception) {
+    }
+}

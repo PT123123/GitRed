@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
@@ -27,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,9 +47,12 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ted.gitred.data.FavStore
+import com.ted.gitred.data.FollowStore
 import com.ted.gitred.data.GithubApi
+import com.ted.gitred.data.NoteStore
 import com.ted.gitred.data.Prefs
 import com.ted.gitred.data.Repo
+import com.ted.gitred.data.TopicStore
 import com.ted.gitred.ui.DetailScreen
 import com.ted.gitred.ui.FeedScreen
 import com.ted.gitred.ui.FeedViewModel
@@ -61,7 +67,7 @@ class GitRedApplication : Application() {
     }
 }
 
-/** 极简依赖容器：一个 API 客户端 + 一份本地偏好。 */
+/** 极简依赖容器：一份本地偏好 + 一个 API 客户端 + 四个内存仓库。 */
 object Graph {
     lateinit var prefs: Prefs
         private set
@@ -73,6 +79,9 @@ object Graph {
         prefs = Prefs(app)
         api = GithubApi().also { it.token = prefs.token }
         FavStore.install(prefs)
+        FollowStore.install(prefs)
+        NoteStore.install(prefs)
+        TopicStore.install(prefs)
     }
 
     fun updateToken(value: String) {
@@ -96,8 +105,15 @@ fun GitRedApp() {
     var dark by remember { mutableStateOf(prefs.darkTheme) }
     val vm: FeedViewModel = viewModel()
     val feedState by vm.state.collectAsStateWithLifecycle()
+    val gridState = rememberLazyStaggeredGridState()
     var detail by remember { mutableStateOf<Repo?>(null) }
     var tab by remember { mutableIntStateOf(0) }
+    var searchSeed by remember { mutableStateOf("") }
+
+    // 换频道 / 换语言才回到顶部；从详情页返回时不动，保留阅读位置
+    LaunchedEffect(feedState.tab, feedState.language) {
+        gridState.scrollToItem(0)
+    }
 
     val view = LocalView.current
     SideEffect {
@@ -111,24 +127,28 @@ fun GitRedApp() {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                if (detail == null) {
+                if (detail == null && tab != 1) {
                     BottomBar(
                         selected = when {
-                            tab == 1 -> 1
                             tab == 3 -> 3
-                            feedState.tab == FeedViewModel.TABS.lastIndex -> 2
+                            feedState.tab == FeedViewModel.SAVED_TAB -> 2
                             else -> 0
                         },
                         onSelect = { index ->
                             when (index) {
                                 0 -> {
                                     tab = 0
-                                    vm.selectTab(0)
+                                    if (feedState.tab == FeedViewModel.SAVED_TAB) {
+                                        vm.selectTab(FeedViewModel.HOME_TAB)
+                                    }
                                 }
-                                1 -> tab = 1
+                                1 -> {
+                                    searchSeed = ""
+                                    tab = 1
+                                }
                                 2 -> {
                                     tab = 0
-                                    vm.selectTab(FeedViewModel.TABS.lastIndex)
+                                    vm.selectTab(FeedViewModel.SAVED_TAB)
                                 }
                                 else -> tab = 3
                             }
@@ -143,13 +163,37 @@ fun GitRedApp() {
                     .padding(padding)
             ) {
                 when {
-                    detail != null -> DetailScreen(repo = detail!!, onBack = { detail = null })
+                    detail != null -> DetailScreen(
+                        repo = detail!!,
+                        onBack = { detail = null },
+                        onOpenRepo = { detail = it },
+                        onTopic = { tag ->
+                            detail = null
+                            searchSeed = tag
+                            tab = 1
+                        }
+                    )
                     tab == 3 -> ProfileScreen(dark = dark) { value ->
                         dark = value
                         prefs.darkTheme = value
                     }
-                    tab == 1 -> SearchScreen(onOpen = { detail = it }, onBack = { tab = 0 })
-                    else -> FeedScreen(vm = vm, onOpen = { detail = it }, onSearch = { tab = 1 })
+                    tab == 1 -> SearchScreen(
+                        initialQuery = searchSeed,
+                        onOpen = { detail = it },
+                        onBack = {
+                            tab = 0
+                            searchSeed = ""
+                        }
+                    )
+                    else -> FeedScreen(
+                        vm = vm,
+                        gridState = gridState,
+                        onOpen = { detail = it },
+                        onSearch = {
+                            searchSeed = ""
+                            tab = 1
+                        }
+                    )
                 }
             }
         }
@@ -181,7 +225,7 @@ private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
                         .fillMaxSize()
                         .clickable { onSelect(index) },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         imageVector = item.icon,
