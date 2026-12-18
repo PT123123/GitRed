@@ -1,0 +1,71 @@
+package com.ted.gitred.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.graphics.Color
+import java.util.Locale
+
+fun formatCount(n: Int): String = when {
+    n >= 100_000_000 -> String.format(Locale.CHINA, "%.1f亿", n / 100_000_000.0)
+    n >= 10_000 -> String.format(Locale.CHINA, "%.1fw", n / 10_000.0)
+    n >= 1_000 -> String.format(Locale.CHINA, "%.1fk", n / 1_000.0)
+    else -> n.toString()
+}
+
+fun languageColor(lang: String): Color = when (lang.lowercase(Locale.ROOT)) {
+    "kotlin" -> Color(0xFFA97BFF)
+    "java" -> Color(0xFFB07219)
+    "python" -> Color(0xFF3572A5)
+    "javascript" -> Color(0xFFF1E05A)
+    "typescript" -> Color(0xFF3178C6)
+    "go" -> Color(0xFF00ADD8)
+    "rust" -> Color(0xFFDEA584)
+    "c" -> Color(0xFF555555)
+    "c++" -> Color(0xFFF34B7D)
+    "c#" -> Color(0xFF178600)
+    "swift" -> Color(0xFFF05138)
+    "ruby" -> Color(0xFF701516)
+    "php" -> Color(0xFF4F5D95)
+    "dart" -> Color(0xFF00B4AB)
+    "shell" -> Color(0xFF89E051)
+    "html" -> Color(0xFFE34C26)
+    "css" -> Color(0xFF563D7C)
+    "vue" -> Color(0xFF41B883)
+    "zig" -> Color(0xFFEC915C)
+    else -> Color(0xFF8A8A94)
+}
+
+fun openUrl(context: Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+    }
+}
+
+/**
+ * README 是 Markdown，这里做一层极简清洗，让它在信息流里读起来像正文而不是源码。
+ */
+fun cleanMarkdown(md: String): String {
+    if (md.isBlank()) return ""
+    var s = md
+    s = s.replace(Regex("<!--[\\s\\S]*?-->"), "")
+    s = s.replace(Regex("<(img|br|p|div)[^>]*>", RegexOption.IGNORE_CASE), "\n")
+    s = s.replace(Regex("<[^>]+>"), "")
+    s = s.replace(Regex("!\\[[^\\]]*\\]\\([^)]*\\)"), "")
+    s = s.replace(Regex("\\[([^\\]]*)\\]\\([^)]*\\)"), "$1")
+    s = s.replace(Regex("(?m)^\\s*```.*$"), "")
+    s = s.replace(Regex("(?m)^\\s*#{1,6}\\s*"), "")
+    s = s.replace(Regex("(?m)^\\s*[-*+]\\s+"), "· ")
+    s = s.replace(Regex("(?m)^\\s*>\\s?"), "")
+    s = s.replace(Regex("[*_~]{1,3}"), "")
+    s = s.replace(Regex("`"), "")
+    s = s.replace(Regex("\\n{3,}"), "\n\n")
+    s = s.replace(Regex("[ \\t]{2,}"), " ")
+    return s.trim()
+}
+
+fun initialOf(text: String): String {
+    val c = text.trim().firstOrNull() ?: '?'
+    return c.uppercaseChar().toString()
+}

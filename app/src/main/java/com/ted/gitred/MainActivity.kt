@@ -1,0 +1,203 @@
+package com.ted.gitred
+
+import android.app.Application
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ted.gitred.data.FavStore
+import com.ted.gitred.data.GithubApi
+import com.ted.gitred.data.Prefs
+import com.ted.gitred.data.Repo
+import com.ted.gitred.ui.DetailScreen
+import com.ted.gitred.ui.FeedScreen
+import com.ted.gitred.ui.FeedViewModel
+import com.ted.gitred.ui.ProfileScreen
+import com.ted.gitred.ui.SearchScreen
+import com.ted.gitred.ui.theme.GitRedTheme
+
+class GitRedApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Graph.install(this)
+    }
+}
+
+/** 极简依赖容器：一个 API 客户端 + 一份本地偏好。 */
+object Graph {
+    lateinit var prefs: Prefs
+        private set
+    lateinit var api: GithubApi
+        private set
+
+    fun install(app: Application) {
+        if (this::prefs.isInitialized) return
+        prefs = Prefs(app)
+        api = GithubApi().also { it.token = prefs.token }
+        FavStore.install(prefs)
+    }
+
+    fun updateToken(value: String) {
+        prefs.token = value.trim()
+        api.token = value.trim()
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        Graph.install(application)
+        setContent { GitRedApp() }
+    }
+}
+
+@Composable
+fun GitRedApp() {
+    val prefs = Graph.prefs
+    var dark by remember { mutableStateOf(prefs.darkTheme) }
+    val vm: FeedViewModel = viewModel()
+    val feedState by vm.state.collectAsStateWithLifecycle()
+    var detail by remember { mutableStateOf<Repo?>(null) }
+    var tab by remember { mutableIntStateOf(0) }
+
+    val view = LocalView.current
+    SideEffect {
+        val activity = view.context as? ComponentActivity
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.isAppearanceLightStatusBars = !dark
+        controller?.isAppearanceLightNavigationBars = !dark
+    }
+
+    GitRedTheme(darkTheme = dark) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                if (detail == null) {
+                    BottomBar(
+                        selected = when {
+                            tab == 1 -> 1
+                            tab == 3 -> 3
+                            feedState.tab == FeedViewModel.TABS.lastIndex -> 2
+                            else -> 0
+                        },
+                        onSelect = { index ->
+                            when (index) {
+                                0 -> {
+                                    tab = 0
+                                    vm.selectTab(0)
+                                }
+                                1 -> tab = 1
+                                2 -> {
+                                    tab = 0
+                                    vm.selectTab(FeedViewModel.TABS.lastIndex)
+                                }
+                                else -> tab = 3
+                            }
+                        }
+                    )
+                }
+            }
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                when {
+                    detail != null -> DetailScreen(repo = detail!!, onBack = { detail = null })
+                    tab == 3 -> ProfileScreen(dark = dark) { value ->
+                        dark = value
+                        prefs.darkTheme = value
+                    }
+                    tab == 1 -> SearchScreen(onOpen = { detail = it }, onBack = { tab = 0 })
+                    else -> FeedScreen(vm = vm, onOpen = { detail = it }, onSearch = { tab = 1 })
+                }
+            }
+        }
+    }
+}
+
+private data class NavItem(val label: String, val icon: ImageVector)
+
+@Composable
+private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
+    val items = listOf(
+        NavItem("首页", Icons.Filled.Home),
+        NavItem("发现", Icons.Filled.Search),
+        NavItem("收藏", Icons.Filled.Favorite),
+        NavItem("我的", Icons.Filled.Person)
+    )
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 10.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(54.dp)
+        ) {
+            items.forEachIndexed { index, item ->
+                val active = selected == index
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clickable { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.label,
+                        tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = item.label,
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
