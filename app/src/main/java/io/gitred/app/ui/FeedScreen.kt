@@ -1,4 +1,4 @@
-package com.ted.gitred.ui
+package io.gitred.app.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -57,8 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ted.gitred.data.FavStore
-import com.ted.gitred.data.Repo
+import io.gitred.app.data.FavStore
+import io.gitred.app.data.Repo
 import kotlinx.coroutines.delay
 
 @Composable

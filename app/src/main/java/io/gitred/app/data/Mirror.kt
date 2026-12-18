@@ -1,4 +1,4 @@
-package com.ted.gitred.data
+package io.gitred.app.data
 
 /**
  * GitHub 访问加速：所有 GitHub 域名资源都套同一个前缀。

@@ -1,4 +1,4 @@
-package com.ted.gitred.ui
+package io.gitred.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -45,9 +45,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ted.gitred.Graph
-import com.ted.gitred.data.FavStore
-import com.ted.gitred.data.Repo
+import io.gitred.app.Graph
+import io.gitred.app.data.FavStore
+import io.gitred.app.data.Repo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

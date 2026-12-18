@@ -1,4 +1,4 @@
-package com.ted.gitred.ui
+package io.gitred.app.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
-import com.ted.gitred.data.Mirror
+import io.gitred.app.data.Mirror
 
 /** 图片先走镜像；加载失败自动退回原地址。非 GitHub 图片直接加载。 */
 @Composable

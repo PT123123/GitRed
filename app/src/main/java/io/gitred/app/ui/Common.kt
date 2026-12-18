@@ -1,10 +1,10 @@
-package com.ted.gitred.ui
+package io.gitred.app.ui
 
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
-import com.ted.gitred.data.Repo
+import io.gitred.app.data.Repo
 import java.util.Locale
 
 fun formatCount(n: Int): String = when {

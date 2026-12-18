@@ -1,4 +1,4 @@
-package com.ted.gitred.data
+package io.gitred.app.data
 
 import okhttp3.OkHttpClient
 import okhttp3.Request

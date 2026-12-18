@@ -1,4 +1,4 @@
-package com.ted.gitred.ui
+package io.gitred.app.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -42,12 +42,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ted.gitred.Graph
-import com.ted.gitred.data.FavStore
-import com.ted.gitred.data.FollowStore
-import com.ted.gitred.data.Mirror
-import com.ted.gitred.data.NoteStore
-import com.ted.gitred.data.TopicStore
+import io.gitred.app.Graph
+import io.gitred.app.data.FavStore
+import io.gitred.app.data.FollowStore
+import io.gitred.app.data.Mirror
+import io.gitred.app.data.NoteStore
+import io.gitred.app.data.TopicStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -369,16 +369,16 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "源码 · github.com/PT123123/GitRed",
+                    "MIT · 源码在 GitHub 上搜「GitRed」",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable {
-                        openUrl(context, "https://github.com/PT123123/GitRed")
+                        openUrl(context, "https://github.com/search?q=GitRed&type=repositories")
                     }
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "版本 1.3.0 · Jetpack Compose 原生实现",
+                    "版本 1.3.1 · Jetpack Compose 原生实现",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

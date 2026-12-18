@@ -87,7 +87,7 @@ when {
 ## 构建
 
 ```bash
-git clone https://github.com/PT123123/GitRed.git
+git clone <本仓库地址>
 cd GitRed
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 ./gradlew :app:assembleDebug
@@ -98,7 +98,7 @@ Release 签名复用一个本地 keystore（`app/build.gradle.kts` 里读 `%USER
 ## 目录
 
 ```
-app/src/main/java/com/ted/gitred/
+app/src/main/java/io/gitred/app/
 ├── MainActivity.kt          # Graph 容器 / 主题 / 底部导航 / 页面切换 / 瀑布流位置
 ├── data/
 │   ├── Repo.kt              # 仓库模型（= 一条笔记）+ OpenGraph 封面地址
@@ -127,6 +127,7 @@ app/src/main/java/com/ted/gitred/
 | v1.1.0 | 关注频道、README 图集、兴趣画像、作者其他项目、话题跳转、本机笔记、语言筛选、搜索历史、系统分享、位置保持 |
 | v1.2.0 | 小Git书式详情页与评论区、本地评论、源码与动态、火花社区页 |
 | v1.3.0 | README 摘要进正文、正文翻译与缓存、GitHub 镜像加速与自动回退 |
+| v1.3.1 | 包名脱敏为 `io.gitred.app`、关于页改为中性链接 |
 
 ## 说明
 

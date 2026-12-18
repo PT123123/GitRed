@@ -1,4 +1,4 @@
-package com.ted.gitred.data
+package io.gitred.app.data
 
 import org.json.JSONArray
 import org.json.JSONObject

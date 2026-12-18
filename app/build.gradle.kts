@@ -5,15 +5,15 @@ plugins {
 }
 
 android {
-    namespace = "com.ted.gitred"
+    namespace = "io.gitred.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.ted.gitred"
+        applicationId = "io.gitred.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.3.1"
         resourceConfigurations += listOf("zh", "en")
     }
 

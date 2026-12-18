@@ -1,4 +1,4 @@
-package com.ted.gitred.ui
+package io.gitred.app.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -64,15 +64,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ted.gitred.Graph
-import com.ted.gitred.data.CommentStore
-import com.ted.gitred.data.FavStore
-import com.ted.gitred.data.FollowStore
-import com.ted.gitred.data.NoteStore
-import com.ted.gitred.data.Repo
-import com.ted.gitred.data.RepoUpdate
-import com.ted.gitred.data.TopicStore
-import com.ted.gitred.data.Translator
+import io.gitred.app.Graph
+import io.gitred.app.data.CommentStore
+import io.gitred.app.data.FavStore
+import io.gitred.app.data.FollowStore
+import io.gitred.app.data.NoteStore
+import io.gitred.app.data.Repo
+import io.gitred.app.data.RepoUpdate
+import io.gitred.app.data.TopicStore
+import io.gitred.app.data.Translator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

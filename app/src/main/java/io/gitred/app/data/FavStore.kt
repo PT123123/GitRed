@@ -1,4 +1,4 @@
-package com.ted.gitred.data
+package io.gitred.app.data
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

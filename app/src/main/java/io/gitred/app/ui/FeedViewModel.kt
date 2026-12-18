@@ -1,14 +1,14 @@
-package com.ted.gitred.ui
+package io.gitred.app.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.ted.gitred.Graph
-import com.ted.gitred.data.ApiException
-import com.ted.gitred.data.FavStore
-import com.ted.gitred.data.FollowStore
-import com.ted.gitred.data.Repo
-import com.ted.gitred.data.TopicStore
+import io.gitred.app.Graph
+import io.gitred.app.data.ApiException
+import io.gitred.app.data.FavStore
+import io.gitred.app.data.FollowStore
+import io.gitred.app.data.Repo
+import io.gitred.app.data.TopicStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
