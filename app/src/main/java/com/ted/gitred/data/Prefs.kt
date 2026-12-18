@@ -26,6 +26,43 @@ class Prefs(context: Context) {
             sp.edit().putString("language", value).apply()
         }
 
+    /** GitHub API / 图片镜像前缀，空串表示直连。 */
+    var mirrorPrefix: String
+        get() = sp.getString("mirror", "").orEmpty()
+        set(value) {
+            sp.edit().putString("mirror", value.trim()).apply()
+        }
+
+    /** 详情页是否自动把正文翻成中文（默认关，避免耗掉免费额度）。 */
+    var autoTranslate: Boolean
+        get() = sp.getBoolean("auto_translate", false)
+        set(value) {
+            sp.edit().putBoolean("auto_translate", value).apply()
+        }
+
+    // ---------- 翻译缓存 ----------
+
+    fun translationOf(key: String): String {
+        val o = runCatching { JSONObject(sp.getString("translations", "{}").orEmpty()) }
+            .getOrDefault(JSONObject())
+        return o.optString(key)
+    }
+
+    fun setTranslation(key: String, value: String) {
+        val o = runCatching { JSONObject(sp.getString("translations", "{}").orEmpty()) }
+            .getOrDefault(JSONObject())
+        o.put(key, value)
+        if (o.length() > 150) {
+            val first = o.keys().next()
+            o.remove(first)
+        }
+        sp.edit().putString("translations", o.toString()).apply()
+    }
+
+    fun clearTranslations() {
+        sp.edit().remove("translations").apply()
+    }
+
     // ---------- 收藏 ----------
 
     val favorites: Set<String>

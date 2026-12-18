@@ -51,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,8 +64,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.ted.gitred.Graph
 import com.ted.gitred.data.CommentStore
 import com.ted.gitred.data.FavStore
@@ -73,7 +72,9 @@ import com.ted.gitred.data.NoteStore
 import com.ted.gitred.data.Repo
 import com.ted.gitred.data.RepoUpdate
 import com.ted.gitred.data.TopicStore
+import com.ted.gitred.data.Translator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val LinkBlue = Color(0xFF3B82F6)
@@ -104,7 +105,14 @@ fun DetailScreen(
     var showComment by remember(repo.fullName) { mutableStateOf(false) }
     var commentDraft by remember(repo.fullName) { mutableStateOf("") }
     var authorRepos by remember(repo.owner) { mutableStateOf<List<Repo>>(emptyList()) }
+    var translatedIntro by remember(repo.fullName) { mutableStateOf<String?>(null) }
+    var translatedSummary by remember(repo.fullName) { mutableStateOf<String?>(null) }
+    var showTranslation by remember(repo.fullName) { mutableStateOf(false) }
+    var translating by remember(repo.fullName) { mutableStateOf(false) }
+    var translateError by remember(repo.fullName) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
+    val autoTranslate = remember { Graph.prefs.autoTranslate }
 
     BackHandler { onBack() }
 
@@ -127,6 +135,54 @@ fun DetailScreen(
                 .getOrDefault(emptyList())
                 .filter { it.fullName != repo.fullName }
                 .take(3)
+        }
+    }
+
+    val intro = repo.description.ifBlank {
+        readme?.lineSequence()?.firstOrNull { it.isNotBlank() }.orEmpty()
+    }
+    val rawSummary = readmeSummary(rawReadme, repo)
+    val summary = if (intro.isNotBlank() && rawSummary.startsWith(intro.take(24)))
+        rawSummary.removePrefix(intro).trim() else rawSummary
+    val displayIntro = if (showTranslation) translatedIntro ?: intro else intro
+    val displaySummary = if (showTranslation) translatedSummary ?: summary else summary
+
+    val translateBody: () -> Unit = {
+        if (intro.isNotBlank() || summary.isNotBlank()) {
+            val allDone = translatedIntro != null && translatedSummary != null
+            if (allDone) {
+                showTranslation = !showTranslation
+            } else {
+                translating = true
+                translateError = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val ti = if (intro.isBlank()) "" else translatedIntro ?: translateCached(intro)
+                            val ts = if (summary.isBlank()) "" else translatedSummary ?: translateCached(summary)
+                            ti to ts
+                        }
+                    }
+                    result.onSuccess { (ti, ts) ->
+                        translatedIntro = ti
+                        translatedSummary = ts
+                        showTranslation = true
+                    }.onFailure { e ->
+                        translateError = "翻译失败：${e.message ?: "网络不通"}，下面显示原文"
+                    }
+                    translating = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(repo.fullName, rawReadme, autoTranslate) {
+        if (autoTranslate && (intro.isNotBlank() || summary.isNotBlank()) &&
+            !Translator.isMostlyChinese(intro + summary)
+        ) {
+            if ((translatedIntro == null || translatedSummary == null) &&
+                translateError == null && !translating
+            ) translateBody()
         }
     }
 
@@ -210,8 +266,8 @@ fun DetailScreen(
                             .fillMaxWidth()
                             .height(260.dp)
                     ) { page ->
-                        AsyncImage(
-                            model = ImageRequest.Builder(context).data(images[page]).crossfade(true).build(),
+                        MirrorImage(
+                            url = images[page],
                             contentDescription = "配图 ${page + 1}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -261,11 +317,10 @@ fun DetailScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                val intro = repo.description.ifBlank { readme?.lineSequence()?.firstOrNull { it.isNotBlank() }.orEmpty() }
-                if (intro.isNotBlank()) {
+                if (displayIntro.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = intro,
+                        text = displayIntro,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -292,6 +347,65 @@ fun DetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         repo.topics.take(10).forEach { tag -> NonLazyTag("#$tag", onTopic) }
+                    }
+                }
+
+                if (displaySummary.isNotBlank()) {
+                    Spacer(Modifier.height(14.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(13.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "README 摘要",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = LinkBlue
+                                )
+                                Spacer(Modifier.weight(1f))
+                                if (translating) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 1.5.dp,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("翻译中", style = MaterialTheme.typography.labelSmall, color = LinkBlue)
+                                } else {
+                                    Text(
+                                        text = if (showTranslation) "看原文" else "翻译成中文",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LinkBlue,
+                                        modifier = Modifier.clickable { translateBody() }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = displaySummary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                lineHeight = 21.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (showTranslation) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "机器翻译 · MyMemory · 结果只存本机",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (translateError != null) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    translateError!!,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -716,6 +830,14 @@ fun DetailScreen(
                 TextButton(onClick = { showComment = false }) { Text("取消") }
             }
         )
+    }
+}
+
+/** 先读本机缓存，没缓存才请求翻译服务，并把结果写回缓存。 */
+private fun translateCached(text: String): String {
+    val key = Translator.cacheKey(text)
+    return Graph.prefs.translationOf(key).ifBlank {
+        Translator.translate(text).also { Graph.prefs.setTranslation(key, it) }
     }
 }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
+import com.ted.gitred.data.Repo
 import java.util.Locale
 
 fun formatCount(n: Int): String = when {
@@ -68,6 +69,29 @@ fun cleanMarkdown(md: String): String {
 fun initialOf(text: String): String {
     val c = text.trim().firstOrNull() ?: '?'
     return c.uppercaseChar().toString()
+}
+
+/**
+ * README 摘要：跳过徽章、图片、标题和陈词滥调，取开头几段真正介绍项目的文字。
+ * 放在详情页正文里，避免用户往下翻一大截才看到「这玩意干嘛的」。
+ */
+fun readmeSummary(raw: String, repo: Repo): String {
+    if (raw.isBlank()) return repo.description
+    val skipWords = listOf("installation", "usage", "license", "contributing", "table of contents", "quick start")
+    val lines = raw.lines()
+        .map { it.trim() }
+        .filter { line ->
+            line.length > 3 &&
+                !line.startsWith("#") && !line.startsWith("![") && !line.startsWith("[![") &&
+                !line.startsWith("<img") && !line.startsWith("<a") && !line.startsWith("|") &&
+                !line.startsWith("```") && !line.startsWith("---") && !line.startsWith("===") &&
+                !line.startsWith("http") && !line.contains("shields.io") &&
+                !line.contains("badge") && !line.startsWith("> [!") &&
+                skipWords.none { line.lowercase(Locale.ROOT).startsWith(it) }
+        }
+    val joined = lines.joinToString("\n").trim()
+    if (joined.isBlank()) return repo.description
+    return if (joined.length > 420) joined.take(420).trimEnd() + "…" else joined
 }
 
 /** 从 README 里挑出可以直接显示的图片，给详情页做图集。 */

@@ -8,6 +8,12 @@
 | --- | --- | --- |
 | 5 个频道 + 语言筛选 + 双击爱心 | README 图集、作者其他项目、话题可点、本机笔记 | 收藏/关注/笔记计数、兴趣画像、Token、深色模式 |
 
+## v1.3.0 新增
+
+- **README 摘要进正文**：跳过徽章、图片、标题和套话，抽 README 开头几段真正介绍项目的文字，直接放在详情页正文里，不用往下翻。
+- **正文翻译**：摘要和简介可一键译成中文（MyMemory 免 Key 公共接口），按 400 字节分段，译文缓存在本机；可在「我的」里开自动翻译或清缓存。翻译失败保留原文并提示，不伪造译文。
+- **访问加速**：「我的 → 访问加速」可选直连 / gh-proxy.com / gh-proxy.org / v6 节点，也能填自定义前缀；GitHub API 和 GitHub 系图片先走镜像，失败自动回退直连。内置节点都实测过（ghproxy.net、akams 实测不通，未内置）。
+
 ## v1.2.0 新增
 
 - **详情页照「小Git书」重排**：顶部作者头像 + 红色「关注作者」+ 分享；README 图集大图轮播；蓝色话题标签；GitHub Star 卡片；「浏览源码与动态」入口；底部固定操作条（说点什么 / 收藏 / 笔记 / 评论 / 分享）。
@@ -99,7 +105,9 @@ app/src/main/java/com/ted/gitred/
 │   ├── GithubApi.kt         # 搜索、单仓库、README、当前用户、作者仓库、限流
 │   ├── Prefs.kt             # Token、主题、收藏、关注、笔记、评论、兴趣画像、搜索历史
 │   ├── FavStore.kt          # FavStore / FollowStore / NoteStore / TopicStore
-│   └── CommentStore.kt      # 本机评论（只存这台设备）
+│   ├── CommentStore.kt      # 本机评论（只存这台设备）
+│   ├── Mirror.kt            # GitHub API / 图片镜像与回退
+│   └── Translator.kt        # MyMemory 分段翻译
 └── ui/
     ├── FeedScreen.kt        # 5 频道 + 语言筛选 + 瀑布流 + 笔记卡片（双击爱心）
     ├── CommunityScreen.kt   # 火花社区：话题 / 小组 / 动态
@@ -118,6 +126,7 @@ app/src/main/java/com/ted/gitred/
 | v1.0.0 | 瀑布流、4 频道、详情、搜索、收藏、Token、深色 |
 | v1.1.0 | 关注频道、README 图集、兴趣画像、作者其他项目、话题跳转、本机笔记、语言筛选、搜索历史、系统分享、位置保持 |
 | v1.2.0 | 小Git书式详情页与评论区、本地评论、源码与动态、火花社区页 |
+| v1.3.0 | README 摘要进正文、正文翻译与缓存、GitHub 镜像加速与自动回退 |
 
 ## 说明
 

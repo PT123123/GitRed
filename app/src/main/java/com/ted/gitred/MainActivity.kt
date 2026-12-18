@@ -53,6 +53,7 @@ import com.ted.gitred.data.CommentStore
 import com.ted.gitred.data.FavStore
 import com.ted.gitred.data.FollowStore
 import com.ted.gitred.data.GithubApi
+import com.ted.gitred.data.Mirror
 import com.ted.gitred.data.NoteStore
 import com.ted.gitred.data.Prefs
 import com.ted.gitred.data.Repo
@@ -85,6 +86,7 @@ object Graph {
     fun install(app: Application) {
         if (this::prefs.isInitialized) return
         prefs = Prefs(app)
+        Mirror.install(prefs)
         api = GithubApi().also { it.token = prefs.token }
         FavStore.install(prefs)
         FollowStore.install(prefs)

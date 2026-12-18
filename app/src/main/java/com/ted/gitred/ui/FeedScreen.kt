@@ -51,15 +51,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.ted.gitred.data.FavStore
 import com.ted.gitred.data.Repo
 import kotlinx.coroutines.delay
@@ -379,7 +376,6 @@ private val gradientPalette = listOf(
 
 @Composable
 fun RepoCover(repo: Repo, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
     val base = gradientPalette[repo.seed % gradientPalette.size]
     Box(modifier = modifier.background(Brush.linearGradient(listOf(base, base.copy(alpha = 0.55f))))) {
         Text(
@@ -389,11 +385,8 @@ fun RepoCover(repo: Repo, modifier: Modifier = Modifier) {
             color = Color.White.copy(alpha = 0.10f),
             modifier = Modifier.align(Alignment.Center)
         )
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(repo.coverUrl)
-                .crossfade(true)
-                .build(),
+        MirrorImage(
+            url = repo.coverUrl,
             contentDescription = repo.fullName,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -417,8 +410,8 @@ fun Avatar(url: String, fallback: String, size: Int) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (url.isNotBlank()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(true).build(),
+            MirrorImage(
+                url = url,
                 contentDescription = fallback,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

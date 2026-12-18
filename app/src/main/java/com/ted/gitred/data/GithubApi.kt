@@ -4,6 +4,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -22,24 +23,38 @@ class GithubApi {
     var token: String? = null
 
     private fun raw(url: String, accept: String): String {
-        val builder = Request.Builder()
-            .url(url)
-            .header("Accept", accept)
-            .header("User-Agent", "GitRed-Android/1.0")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-        token?.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "Bearer $it") }
-        client.newCall(builder.build()).execute().use { resp ->
-            val body = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                val msg = try {
-                    JSONObject(body).optString("message", "HTTP ${resp.code}")
-                } catch (e: Exception) {
-                    "HTTP ${resp.code}"
+        val candidates = Mirror.apiCandidates(url)
+        var lastError: Throwable? = null
+        for ((index, candidate) in candidates.withIndex()) {
+            try {
+                val builder = Request.Builder()
+                    .url(candidate)
+                    .header("Accept", accept)
+                    .header("User-Agent", "GitRed-Android/1.0")
+                    .header("X-GitHub-Api-Version", "2022-11-28")
+                token?.takeIf { it.isNotBlank() }?.let { builder.header("Authorization", "Bearer $it") }
+                client.newCall(builder.build()).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        val msg = try {
+                            JSONObject(body).optString("message", "HTTP ${resp.code}")
+                        } catch (e: Exception) {
+                            "HTTP ${resp.code}"
+                        }
+                        throw ApiException(resp.code, msg)
+                    }
+                    return body
                 }
-                throw ApiException(resp.code, msg)
+            } catch (e: ApiException) {
+                // 资源确实不存在（404）就不折腾了；限流/服务端错误才换线路
+                if (e.code == 404 || index == candidates.lastIndex) throw e
+                lastError = e
+            } catch (e: IOException) {
+                if (index == candidates.lastIndex) throw e
+                lastError = e
             }
-            return body
         }
+        throw lastError ?: IOException("所有线路都不可用")
     }
 
     fun searchRepos(query: String, page: Int, perPage: Int = 20): List<Repo> {
