@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,12 +28,16 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,13 +66,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.ted.gitred.Graph
+import com.ted.gitred.data.CommentStore
 import com.ted.gitred.data.FavStore
 import com.ted.gitred.data.FollowStore
 import com.ted.gitred.data.NoteStore
 import com.ted.gitred.data.Repo
+import com.ted.gitred.data.RepoUpdate
 import com.ted.gitred.data.TopicStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+private val LinkBlue = Color(0xFF3B82F6)
 
 @Composable
 fun DetailScreen(
@@ -80,15 +89,22 @@ fun DetailScreen(
     val favorites by FavStore.favorites.collectAsStateWithLifecycle()
     val following by FollowStore.following.collectAsStateWithLifecycle()
     val notes by NoteStore.notes.collectAsStateWithLifecycle()
+    val commentsStore by CommentStore.comments.collectAsStateWithLifecycle()
     val favorited = favorites.contains(repo.fullName)
     val isFollowed = following.any { it.equals(repo.owner, ignoreCase = true) }
     val myNote = notes[repo.fullName].orEmpty()
+    val comments = commentsStore[repo.fullName].orEmpty()
 
+    var rawReadme by remember(repo.fullName) { mutableStateOf("") }
     var readme by remember(repo.fullName) { mutableStateOf<String?>(null) }
     var images by remember(repo.fullName) { mutableStateOf<List<String>>(emptyList()) }
+    var updates by remember(repo.fullName) { mutableStateOf<List<RepoUpdate>>(emptyList()) }
     var expanded by remember(repo.fullName) { mutableStateOf(false) }
     var showNote by remember(repo.fullName) { mutableStateOf(false) }
+    var showComment by remember(repo.fullName) { mutableStateOf(false) }
+    var commentDraft by remember(repo.fullName) { mutableStateOf("") }
     var authorRepos by remember(repo.owner) { mutableStateOf<List<Repo>>(emptyList()) }
+    val scroll = rememberScrollState()
 
     BackHandler { onBack() }
 
@@ -96,9 +112,13 @@ fun DetailScreen(
         val raw = withContext(Dispatchers.IO) {
             runCatching { Graph.api.getReadme(repo.fullName) }.getOrNull().orEmpty()
         }
+        rawReadme = raw
         images = markdownImages(raw, 6)
         readme = cleanMarkdown(raw)
         TopicStore.bump(repo.topics + repo.language)
+        updates = withContext(Dispatchers.IO) {
+            runCatching { Graph.api.recentUpdates(repo.fullName) }.getOrDefault(emptyList())
+        }
     }
 
     LaunchedEffect(repo.owner) {
@@ -111,6 +131,7 @@ fun DetailScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // 顶部：作者 + 标题 + 红色关注 + 分享（小Git书同款）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -120,13 +141,42 @@ fun DetailScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = MaterialTheme.colorScheme.onSurface)
             }
-            Text(
-                text = repo.fullName,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Avatar(url = repo.avatarUrl, fallback = repo.owner, size = 26)
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = repo.fullName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "项目详情",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                onClick = {
+                    val added = FollowStore.toggle(repo.owner)
+                    Toast.makeText(
+                        context,
+                        if (added) "已关注 ${repo.owner}" else "已取消关注",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                shape = RoundedCornerShape(50),
+                color = if (isFollowed) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = 2.dp)
+            ) {
+                Text(
+                    text = if (isFollowed) "已关注" else "关注作者",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isFollowed) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
             IconButton(onClick = {
                 shareText(
                     context,
@@ -140,10 +190,10 @@ fun DetailScreen(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .weight(1f)
+                .verticalScroll(scroll)
         ) {
-            // 封面 / README 图集
+            // 大图 / README 图集
             if (images.isNotEmpty()) {
                 val pagerState = rememberPagerState(pageCount = { images.size })
                 Box(
@@ -158,7 +208,7 @@ fun DetailScreen(
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(240.dp)
+                            .height(260.dp)
                     ) { page ->
                         AsyncImage(
                             model = ImageRequest.Builder(context).data(images[page]).crossfade(true).build(),
@@ -193,131 +243,174 @@ fun DetailScreen(
                         repo = repo,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(210.dp)
+                            .height(230.dp)
                     )
                 }
             }
 
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                // 中文标题优先取 README 里带中文的一级标题
                 Text(
-                    text = repo.name,
+                    text = headlineOf(rawReadme, repo),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
-                if (repo.description.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${repo.owner}/${repo.name}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val intro = repo.description.ifBlank { readme?.lineSequence()?.firstOrNull { it.isNotBlank() }.orEmpty() }
+                if (intro.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        text = repo.description,
+                        text = intro,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(url = repo.avatarUrl, fallback = repo.owner, size = 34)
-                    Spacer(Modifier.width(9.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(repo.owner, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "更新于 ${repo.updatedAt.ifBlank { "—" }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (repo.language.isNotBlank()) {
-                        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(languageColor(repo.language))
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(repo.language, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            val added = FollowStore.toggle(repo.owner)
-                            Toast.makeText(
-                                context,
-                                if (added) "已关注 ${repo.owner}" else "已取消关注",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                    ) {
-                        Text(if (isFollowed) "已关注" else "关注", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatPill(label = "Star", value = formatCount(repo.stars))
-                    StatPill(label = "Fork", value = formatCount(repo.forks))
-                    StatPill(label = "Issue", value = formatCount(repo.openIssues))
-                }
-
-                if (repo.topics.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(repo.topics.take(8)) { tag ->
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.clickable { onTopic(tag) }
-                            ) {
-                                Text(
-                                    text = "#$tag",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
+                    NonLazyTag("#${repo.language.ifBlank { "开源" }}", onTopic)
+                    if (repo.license.isNotBlank() && repo.license != "NOASSERTION") {
+                        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant) {
+                            Text(
+                                text = repo.license,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
                         }
+                    }
+                }
+                if (repo.topics.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        repo.topics.take(10).forEach { tag -> NonLazyTag("#$tag", onTopic) }
                     }
                 }
 
                 Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { openUrl(context, repo.htmlUrl) },
-                        modifier = Modifier.weight(1f)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(14.dp))
+
+                // GitHub Star 卡片
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openUrl(context, repo.htmlUrl) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("去 GitHub Star")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val added = FavStore.toggle(repo.fullName)
-                            Toast.makeText(
-                                context,
-                                if (added) "已收藏" else "取消收藏",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                        Avatar(url = repo.avatarUrl, fallback = repo.owner, size = 24)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("GitHub Star", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "在 GitHub 上给 ${repo.name} 点个星",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    ) {
                         Icon(
-                            Icons.Filled.Favorite,
+                            Icons.Filled.Star,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (favorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = Color(0xFFF5A623),
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (favorited) "已收藏" else "收藏")
+                        Spacer(Modifier.width(5.dp))
+                        Text(formatCount(repo.stars), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     }
                 }
 
+                Spacer(Modifier.height(22.dp))
+                Text("浏览源码与动态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openUrl(context, repo.htmlUrl) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("</>", fontSize = 11.sp, color = LinkBlue, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("查看 GitHub 仓库", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = "${repo.fullName} · 更新于 ${repo.updatedAt.ifBlank { "—" }}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text("›", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                if (updates.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    updates.forEach { item ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                                .clickable { openUrl(context, item.url) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(shape = RoundedCornerShape(50), color = LinkBlue.copy(alpha = 0.14f)) {
+                                    Text(
+                                        item.kind,
+                                        fontSize = 10.sp,
+                                        color = LinkBlue,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    item.date,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -330,7 +423,7 @@ fun DetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (myNote.isBlank()) "＋ 写点笔记（只存在本机）" else "📝 $myNote",
+                            text = if (myNote.isBlank()) "＋ 写私人笔记（只存在本机）" else "📝 $myNote",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (myNote.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
@@ -385,19 +478,73 @@ fun DetailScreen(
                     }
                 }
 
+                Spacer(Modifier.height(24.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(16.dp))
+
+                // 评论区（本机）
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("共 ${comments.size} 条评论", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = {
+                        Toast.makeText(context, "评论只存在这台设备上", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = "刷新评论",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (comments.isEmpty()) {
+                    Text(
+                        text = "还没有评论，来聊聊吧",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    comments.reversed().forEach { c ->
+                        Row(modifier = Modifier.padding(vertical = 8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("我", fontSize = 11.sp, color = LinkBlue, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(9.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(c.author, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        c.time,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(c.text, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+
                 Spacer(Modifier.height(22.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "README",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text("README", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
                     if ((readme?.length ?: 0) > 600) {
                         Text(
                             text = if (expanded) "收起" else "展开全文",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = LinkBlue,
                             modifier = Modifier.clickable { expanded = !expanded }
                         )
                     }
@@ -432,28 +579,71 @@ fun DetailScreen(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                Text(
+                    text = "${repo.license} · ${repo.sizeKb / 1024} MB · Star ${formatCount(repo.stars)} · Fork ${formatCount(repo.forks)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+
+        // 底部固定操作条
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 8.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showComment = true }
                 ) {
                     Text(
-                        text = "${repo.license} · ${repo.sizeKb / 1024} MB",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = "在浏览器打开",
+                        "说点什么...",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .clickable { openUrl(context, repo.htmlUrl) }
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                     )
                 }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.width(4.dp))
+                IconButton(onClick = {
+                    val added = FavStore.toggle(repo.fullName)
+                    Toast.makeText(context, if (added) "已收藏" else "取消收藏", Toast.LENGTH_SHORT).show()
+                }) {
+                    Icon(
+                        Icons.Filled.Favorite,
+                        contentDescription = "收藏",
+                        tint = if (favorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { showNote = true }) {
+                    Icon(
+                        Icons.Filled.Create,
+                        contentDescription = "写笔记",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { showComment = true }) {
+                    Icon(
+                        Icons.Filled.Email,
+                        contentDescription = "评论",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = {
+                    shareText(context, "${repo.fullName}\n${repo.htmlUrl}", repo.fullName)
+                }) {
+                    Icon(
+                        Icons.Filled.Share,
+                        contentDescription = "分享",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -462,7 +652,7 @@ fun DetailScreen(
         var draft by remember { mutableStateOf(myNote) }
         AlertDialog(
             onDismissRequest = { showNote = false },
-            title = { Text("写笔记") },
+            title = { Text("写私人笔记") },
             text = {
                 Column {
                     Text(
@@ -492,24 +682,63 @@ fun DetailScreen(
             }
         )
     }
+
+    if (showComment) {
+        AlertDialog(
+            onDismissRequest = { showComment = false },
+            title = { Text("说点什么吧") },
+            text = {
+                Column {
+                    Text(
+                        "评论保存在本机，刷新或重启都还在；不会发给 GitHub 或其他人。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = commentDraft,
+                        onValueChange = { commentDraft = it },
+                        minLines = 3,
+                        maxLines = 6,
+                        placeholder = { Text("聊聊这个项目能拿来干嘛…") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (commentDraft.isNotBlank()) CommentStore.add(repo.fullName, commentDraft)
+                    commentDraft = ""
+                    showComment = false
+                }) { Text("发布") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showComment = false }) { Text("取消") }
+            }
+        )
+    }
+}
+
+/** README 的一级标题里若有中文，拿它当「小红书标题」，否则退回仓库名。 */
+private fun headlineOf(raw: String, repo: Repo): String {
+    val withCjk = Regex("(?m)^#{1,3}\\s+(.+)").findAll(raw)
+        .map { it.groupValues[1].trim() }
+        .firstOrNull { it.any { c -> c.code in 0x4E00..0x9FFF } }
+    return withCjk?.take(48)?.ifBlank { repo.name } ?: repo.name
 }
 
 @Composable
-private fun StatPill(label: String, value: String) {
+private fun NonLazyTag(text: String, onClick: (String) -> Unit) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
+        shape = RoundedCornerShape(50),
+        color = LinkBlue.copy(alpha = 0.10f),
+        modifier = Modifier.clickable { onClick(text.removePrefix("#")) }
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = LinkBlue,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
     }
 }

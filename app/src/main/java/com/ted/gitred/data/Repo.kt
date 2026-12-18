@@ -64,4 +64,13 @@ fun repoFromJson(o: JSONObject): Repo {
     )
 }
 
+/** 「源码与动态」里的一条更新：最近提交或 Release。 */
+data class RepoUpdate(
+    val kind: String,
+    val title: String,
+    val date: String,
+    val url: String,
+    val author: String
+)
+
 class ApiException(val code: Int, message: String) : Exception(message)

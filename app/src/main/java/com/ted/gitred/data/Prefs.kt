@@ -98,6 +98,53 @@ class Prefs(context: Context) {
         return out
     }
 
+    // ---------- 本机评论：不联网、不上传 ----------
+
+    fun comments(): Map<String, List<Comment>> {
+        val o = runCatching { JSONObject(sp.getString("comments", "{}").orEmpty()) }
+            .getOrDefault(JSONObject())
+        val out = LinkedHashMap<String, List<Comment>>()
+        o.keys().forEach { key ->
+            val arr = o.optJSONArray(key) ?: return@forEach
+            val list = ArrayList<Comment>()
+            for (i in 0 until arr.length()) {
+                val c = arr.optJSONObject(i) ?: continue
+                list.add(
+                    Comment(
+                        repo = key,
+                        author = c.optString("author"),
+                        text = c.optString("text"),
+                        time = c.optString("time")
+                    )
+                )
+            }
+            out[key] = list
+        }
+        return out
+    }
+
+    fun addComment(fullName: String, text: String): Comment {
+        val comment = Comment(
+            repo = fullName,
+            author = "我",
+            text = text.trim(),
+            time = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date())
+        )
+        val all = comments().toMutableMap()
+        val next = (all[fullName].orEmpty() + comment).take(100)
+        all[fullName] = next
+        val o = JSONObject()
+        all.forEach { (key, list) ->
+            val arr = JSONArray()
+            list.forEach { c ->
+                arr.put(JSONObject().put("author", c.author).put("text", c.text).put("time", c.time))
+            }
+            o.put(key, arr)
+        }
+        sp.edit().putString("comments", o.toString()).apply()
+        return comment
+    }
+
     // ---------- 兴趣画像：看过的话题计数 ----------
 
     fun topicCounts(): Map<String, Int> {

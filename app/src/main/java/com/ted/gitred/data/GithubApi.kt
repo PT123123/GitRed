@@ -60,6 +60,44 @@ class GithubApi {
         if (e.code == 404) "" else throw e
     }
 
+    /** 详情页「源码与动态」：最近 3 次提交 + 最近 1 个 Release，失败时静默降级。 */
+    fun recentUpdates(fullName: String): List<RepoUpdate> {
+        val out = ArrayList<RepoUpdate>()
+        runCatching {
+            val arr = JSONArray(raw("https://api.github.com/repos/$fullName/commits?per_page=3", "application/vnd.github+json"))
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val commit = item.optJSONObject("commit") ?: continue
+                val title = commit.optString("message").lineSequence().firstOrNull().orEmpty().ifBlank { "一次提交" }
+                out.add(
+                    RepoUpdate(
+                        kind = "提交",
+                        title = title,
+                        date = commit.optJSONObject("author")?.optString("date").orEmpty().take(10),
+                        url = item.optString("html_url"),
+                        author = item.optJSONObject("author")?.optString("login").orEmpty()
+                    )
+                )
+            }
+        }
+        runCatching {
+            val arr = JSONArray(raw("https://api.github.com/repos/$fullName/releases?per_page=1", "application/vnd.github+json"))
+            if (arr.length() > 0) {
+                val item = arr.optJSONObject(0)!!
+                out.add(
+                    RepoUpdate(
+                        kind = "Release",
+                        title = item.optString("name").ifBlank { item.optString("tag_name") },
+                        date = item.optString("published_at").take(10),
+                        url = item.optString("html_url"),
+                        author = item.optJSONObject("author")?.optString("login").orEmpty()
+                    )
+                )
+            }
+        }
+        return out.sortedByDescending { it.date }.take(4)
+    }
+
     fun getMe(): JSONObject = JSONObject(raw("https://api.github.com/user", "application/vnd.github+json"))
 
     /** 某个作者最近 push 的仓库，用于「关注」频道和详情页的「TA 的其他项目」。 */

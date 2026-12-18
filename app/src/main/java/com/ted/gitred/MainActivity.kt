@@ -2,6 +2,7 @@ package com.ted.gitred
 
 import android.app.Application
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
@@ -35,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ted.gitred.data.CommentStore
 import com.ted.gitred.data.FavStore
 import com.ted.gitred.data.FollowStore
 import com.ted.gitred.data.GithubApi
@@ -53,12 +57,16 @@ import com.ted.gitred.data.NoteStore
 import com.ted.gitred.data.Prefs
 import com.ted.gitred.data.Repo
 import com.ted.gitred.data.TopicStore
+import com.ted.gitred.ui.CommunityScreen
 import com.ted.gitred.ui.DetailScreen
 import com.ted.gitred.ui.FeedScreen
 import com.ted.gitred.ui.FeedViewModel
 import com.ted.gitred.ui.ProfileScreen
 import com.ted.gitred.ui.SearchScreen
 import com.ted.gitred.ui.theme.GitRedTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class GitRedApplication : Application() {
     override fun onCreate() {
@@ -82,6 +90,7 @@ object Graph {
         FollowStore.install(prefs)
         NoteStore.install(prefs)
         TopicStore.install(prefs)
+        CommentStore.install(prefs)
     }
 
     fun updateToken(value: String) {
@@ -109,6 +118,7 @@ fun GitRedApp() {
     var detail by remember { mutableStateOf<Repo?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     var searchSeed by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
 
     // 换频道 / 换语言才回到顶部；从详情页返回时不动，保留阅读位置
     LaunchedEffect(feedState.tab, feedState.language) {
@@ -130,8 +140,9 @@ fun GitRedApp() {
                 if (detail == null && tab != 1) {
                     BottomBar(
                         selected = when {
-                            tab == 3 -> 3
-                            feedState.tab == FeedViewModel.SAVED_TAB -> 2
+                            tab == 4 -> 2
+                            tab == 3 -> 4
+                            feedState.tab == FeedViewModel.SAVED_TAB -> 3
                             else -> 0
                         },
                         onSelect = { index ->
@@ -146,7 +157,8 @@ fun GitRedApp() {
                                     searchSeed = ""
                                     tab = 1
                                 }
-                                2 -> {
+                                2 -> tab = 4
+                                3 -> {
                                     tab = 0
                                     vm.selectTab(FeedViewModel.SAVED_TAB)
                                 }
@@ -170,6 +182,26 @@ fun GitRedApp() {
                         onTopic = { tag ->
                             detail = null
                             searchSeed = tag
+                            tab = 1
+                        }
+                    )
+                    tab == 4 -> CommunityScreen(
+                        onOpenRepo = { detail = it },
+                        onOpenByName = { name ->
+                            scope.launch {
+                                val found = withContext(Dispatchers.IO) {
+                                    runCatching { Graph.api.getRepo(name) }.getOrNull()
+                                }
+                                if (found != null) detail = found else
+                                    Toast.makeText(view.context, "打不开 $name，检查网络或 Token", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onTopic = { tag ->
+                            searchSeed = tag
+                            tab = 1
+                        },
+                        onFindRepo = {
+                            searchSeed = ""
                             tab = 1
                         }
                     )
@@ -207,6 +239,7 @@ private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
     val items = listOf(
         NavItem("首页", Icons.Filled.Home),
         NavItem("发现", Icons.Filled.Search),
+        NavItem("社区", Icons.Filled.Email),
         NavItem("收藏", Icons.Filled.Favorite),
         NavItem("我的", Icons.Filled.Person)
     )

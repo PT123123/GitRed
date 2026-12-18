@@ -279,7 +279,7 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "版本 1.1.0 · Jetpack Compose 原生实现",
+                    "版本 1.2.0 · Jetpack Compose 原生实现",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
