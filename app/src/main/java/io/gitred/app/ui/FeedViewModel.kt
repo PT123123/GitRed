@@ -8,6 +8,7 @@ import io.gitred.app.data.ApiException
 import io.gitred.app.data.FavStore
 import io.gitred.app.data.FollowStore
 import io.gitred.app.data.Repo
+import io.gitred.app.data.SeenFilter
 import io.gitred.app.data.TopicStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +37,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
     private val api = Graph.api
     private val prefs = Graph.prefs
+    private val seen = SeenFilter.get()
     private val _state = MutableStateFlow(FeedState(language = prefs.languageFilter))
     val state: StateFlow<FeedState> = _state.asStateFlow()
     private var job: Job? = null
@@ -67,7 +69,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         when (index) {
             SAVED_TAB -> loadFavorites()
             FOLLOW_TAB -> loadFollowing()
-            else -> loadPage(1, index)
+            else -> loadPage(nextPage(index, _state.value.language), index)
         }
     }
 
@@ -79,17 +81,18 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         when (tab) {
             SAVED_TAB -> loadFavorites()
             FOLLOW_TAB -> loadFollowing()
-            else -> loadPage(1, tab)
+            else -> loadPage(nextPage(tab, language), tab)
         }
     }
 
+    /** 「换一批」：游标往后翻一页，而不是把第一页重新拿一遍。 */
     fun refresh() {
         val tab = _state.value.tab
         _state.value = _state.value.copy(loading = true, error = null, end = false)
         when (tab) {
             SAVED_TAB -> loadFavorites()
             FOLLOW_TAB -> loadFollowing()
-            else -> loadPage(1, tab)
+            else -> loadPage(nextPage(tab, _state.value.language), tab)
         }
     }
 
@@ -98,39 +101,64 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         if (s.loading || s.loadingMore || s.end) return
         if (s.tab == SAVED_TAB || s.tab == FOLLOW_TAB) return
         _state.value = s.copy(loadingMore = true)
-        loadPage(s.page + 1, s.tab, append = true)
+        loadPage(wrapPage(s.page + 1), s.tab, append = true)
     }
 
     private fun loadPage(page: Int, tab: Int, append: Boolean = false) {
         job?.cancel()
         job = viewModelScope.launch {
-            val language = _state.value.language
-            val query = buildQuery(tab, language)
-            val result = runCatching {
-                withContext(Dispatchers.IO) { api.searchRepos(query, page) }
-            }
-            if (_state.value.tab != tab) return@launch
-            result.onSuccess { raw ->
-                val ranked = if (tab == HOME_TAB) rank(raw) else raw
+            var p = page
+            var tries = 0
+            while (true) {
+                val language = _state.value.language
+                val query = buildQuery(tab, language)
+                val result = runCatching {
+                    withContext(Dispatchers.IO) { api.searchRepos(query, p, PER_PAGE) }
+                }
+                if (_state.value.tab != tab) return@launch
+                val raw = result.getOrElse { e ->
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        loadingMore = false,
+                        error = friendly(e)
+                    )
+                    return@launch
+                }
+                // 只看没刷到过的：布隆过滤器先把「已读」挡掉，命中的不再进瀑布流
+                val unseen = raw.filterNot { seen.contains(it.id.toString()) }
+                if (unseen.isNotEmpty()) {
+                    withContext(Dispatchers.IO) { seen.addAll(unseen.map { it.id.toString() }) }
+                }
+                prefs.setCursor(cursorKey(tab, language), p)
+                val ranked = if (tab == HOME_TAB) rank(unseen) else unseen
                 val base = if (append) _state.value.items else emptyList()
                 val merged = (base + ranked).distinctBy { it.id }
+                // 整页都刷过：自动往后翻，最多补 4 页，避免停在空白
+                if (!append && merged.isEmpty() && raw.isNotEmpty() && tries < 4) {
+                    tries++
+                    p = wrapPage(p + 1)
+                    continue
+                }
                 _state.value = _state.value.copy(
                     items = merged,
                     loading = false,
                     loadingMore = false,
                     error = null,
-                    page = page,
+                    page = p,
                     end = raw.isEmpty()
                 )
-            }.onFailure { e ->
-                _state.value = _state.value.copy(
-                    loading = false,
-                    loadingMore = false,
-                    error = friendly(e)
-                )
+                return@launch
             }
         }
     }
+
+    private fun cursorKey(tab: Int, language: String) = "$tab|${language.lowercase()}"
+
+    private fun nextPage(tab: Int, language: String): Int =
+        wrapPage(prefs.cursor(cursorKey(tab, language)) + 1)
+
+    /** GitHub 搜索最多给 1000 条，per_page=30 就是 33 页，翻到底绕回第 1 页。 */
+    private fun wrapPage(page: Int): Int = if (page < 1 || page > MAX_PAGE) 1 else page
 
     /** 「关注」频道：把关注作者最近 push 的仓库搅在一起，按更新时间排。 */
     private fun loadFollowing() {
@@ -214,6 +242,9 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         const val TREND_TAB = 2
         const val NEW_TAB = 3
         const val SAVED_TAB = 4
+
+        private const val PER_PAGE = 30
+        private const val MAX_PAGE = 33
 
         val TABS = listOf("关注", "推荐", "趋势", "新星", "收藏")
         val LANGUAGES = listOf("", "Kotlin", "Python", "TypeScript", "JavaScript", "Go", "Rust", "C++")

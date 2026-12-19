@@ -57,6 +57,7 @@ import io.gitred.app.data.Mirror
 import io.gitred.app.data.NoteStore
 import io.gitred.app.data.Prefs
 import io.gitred.app.data.Repo
+import io.gitred.app.data.SeenFilter
 import io.gitred.app.data.TopicStore
 import io.gitred.app.ui.CommunityScreen
 import io.gitred.app.ui.DetailScreen
@@ -93,6 +94,7 @@ object Graph {
         NoteStore.install(prefs)
         TopicStore.install(prefs)
         CommentStore.install(prefs)
+        SeenFilter.install(app)
     }
 
     fun updateToken(value: String) {

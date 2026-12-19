@@ -47,6 +47,7 @@ import io.gitred.app.data.FavStore
 import io.gitred.app.data.FollowStore
 import io.gitred.app.data.Mirror
 import io.gitred.app.data.NoteStore
+import io.gitred.app.data.SeenFilter
 import io.gitred.app.data.TopicStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,6 +58,7 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
     val context = LocalContext.current
     val prefs = Graph.prefs
     var token by remember { mutableStateOf(prefs.token) }
+    var seenCount by remember { mutableStateOf(SeenFilter.get().size()) }
     var me by remember { mutableStateOf<JSONObject?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var showDialog by remember { mutableStateOf(false) }
@@ -189,6 +191,31 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
                         modifier = Modifier.clickable { TopicStore.clear() }
                     )
                 }
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
+        SectionTitle("已读去重")
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = "布隆过滤器记着 $seenCount 个刷到过的仓库，刷新只给没见过的。512 KB 位图存在本机，重启、杀进程都不丢。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 18.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "清除已读记录（会连翻页游标一起重置）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable {
+                        SeenFilter.get().clear()
+                        Graph.prefs.clearCursors()
+                        seenCount = 0
+                        Toast.makeText(context, "已读记录已清空", Toast.LENGTH_SHORT).show()
+                    }
+                )
             }
         }
 
@@ -378,7 +405,7 @@ fun ProfileScreen(dark: Boolean, onToggleDark: (Boolean) -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "版本 1.3.1 · Jetpack Compose 原生实现",
+                    "版本 1.4.0 · Jetpack Compose 原生实现",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

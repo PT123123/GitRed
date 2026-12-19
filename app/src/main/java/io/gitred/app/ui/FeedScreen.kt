@@ -84,7 +84,8 @@ fun FeedScreen(
                     EmptyBlock("还没有关注的作者\n在详情页点「关注」，TA 的新仓库就会出现在这里")
                 state.error != null && state.items.isEmpty() -> ErrorBlock(state.error!!) { vm.refresh() }
                 state.items.isEmpty() -> EmptyBlock(
-                    if (state.tab == FeedViewModel.SAVED_TAB) "还没有收藏的笔记\n双击任意卡片就能收藏" else "这里空空的"
+                    if (state.tab == FeedViewModel.SAVED_TAB) "还没有收藏的笔记\n双击任意卡片就能收藏"
+                    else "这一页都刷过了\n点右上角「换一批」，或者去「我的」清空已读"
                 )
                 else -> FeedGrid(
                     state = state,

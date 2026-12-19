@@ -227,4 +227,21 @@ class Prefs(context: Context) {
     fun clearHistory() {
         sp.edit().remove("history").apply()
     }
+
+    // ---------- 瀑布流游标：记住每个频道翻到第几页 ----------
+
+    private fun cursorsObject(): JSONObject =
+        runCatching { JSONObject(sp.getString("cursors", "{}").orEmpty()) }.getOrDefault(JSONObject())
+
+    fun cursor(key: String): Int = cursorsObject().optInt(key, 0)
+
+    fun setCursor(key: String, page: Int) {
+        val o = cursorsObject()
+        o.put(key, page)
+        sp.edit().putString("cursors", o.toString()).apply()
+    }
+
+    fun clearCursors() {
+        sp.edit().remove("cursors").apply()
+    }
 }
